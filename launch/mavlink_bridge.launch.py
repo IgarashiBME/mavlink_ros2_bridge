@@ -2,6 +2,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -14,6 +15,10 @@ def generate_launch_description():
         'param_file_path',
         default_value='~/.ros/mavlink_bridge_params.yaml',
         description='Path to parameter persistence file')
+
+    enable_ajk_params_arg = DeclareLaunchArgument(
+        'enable_ajk_params', default_value='false',
+        description='Expose the AJK-only QGC parameters (ajk_engine)')
 
     # --- Launch arguments: topic remapping ---
     # Subscribers
@@ -51,7 +56,9 @@ def generate_launch_description():
         parameters=[{
             'gcs_ip': LaunchConfiguration('gcs_ip'),
             'param_file_path': LaunchConfiguration('param_file_path'),
-}],
+            'enable_ajk_params': ParameterValue(
+                LaunchConfiguration('enable_ajk_params'), value_type=bool),
+        }],
         remappings=[
             ('/gnss', LaunchConfiguration('gnss_topic')),
             ('/auto_log', LaunchConfiguration('auto_log_topic')),
@@ -67,6 +74,7 @@ def generate_launch_description():
         # Parameters
         gcs_ip_arg,
         param_file_path_arg,
+        enable_ajk_params_arg,
         # Topic remapping
         gnss_topic_arg,
         auto_log_topic_arg,

@@ -122,6 +122,8 @@ ros2 run mavlink_ros2_bridge mavlink_ros2_bridge_node --ros-args -p gcs_ip:=192.
 |---|---|---|---|
 | `gcs_ip` | string | `"127.0.0.1"` | GCS の IP アドレス（初期送信先） |
 | `mission_total_seq` | int | `0` | ミッション総ウェイポイント数 |
+| `param_file_path` | string | `"~/.ros/mavlink_bridge_params.yaml"` | QGC 公開パラメータの保存先 |
+| `enable_ajk_params` | bool | `false` | AJK 用パラメータ（下記）を QGC に公開する |
 | `Kp` | double | `0.0` | PID 比例ゲイン (QGC公開) |
 | `Ki_cte` | double | `2.0` | CTE 積分ゲイン (QGC公開) |
 | `cte_i_limit` | double | `1.5` | CTE 積分値の上限 (QGC公開) |
@@ -132,6 +134,19 @@ ros2 run mavlink_ros2_bridge mavlink_ros2_bridge_node --ros-args -p gcs_ip:=192.
 
 「QGC公開」のパラメータは QGroundControl の Parameters 画面から読み書き可能。
 QGC から PARAM_SET を受信すると、MAVLink 応答と同時に ROS2 パラメータも更新される。
+
+### 6.1 AJK 用パラメータ（`enable_ajk_params:=true` のときのみ）
+
+| パラメータ名 | 型 | デフォルト | 説明 |
+|---|---|---|---|
+| `ajk_engine` | double | `0.0` | AJK のエンジン指令（0.5 以上で ON）。ajk_driver が購読する |
+
+- 共通パラメータ（`paramEntries()`）の後ろに追加されるため、共通パラメータの
+  インデックスは `enable_ajk_params` の有無で変わらない。
+- `ajk_engine` は保存しないパラメータで、保存ファイルへの書き込み・読み込みの対象外。
+  ブリッジ起動時は必ず 0 から始まり、保存された ON で再起動後にエンジンが
+  かかることはない。
+- 起動引数を指定しない場合（ボート）は QGC に表示されず、動作は従来と同じ。
 
 ## 7. ROS2 トピック
 

@@ -55,6 +55,17 @@ const std::vector<MAVLinkBridgeNode::ParamEntry>& MAVLinkBridgeNode::paramEntrie
     return entries;
 }
 
+// AJK-only parameters (enable_ajk_params:=true). ajk_engine switches the AJK
+// engine (>= 0.5 on); it is not persisted so every bridge start begins with
+// the engine off, and a saved "on" can never start the engine after a reboot.
+const std::vector<MAVLinkBridgeNode::ParamEntry>& MAVLinkBridgeNode::ajkParamEntries()
+{
+    static const std::vector<ParamEntry> entries = {
+        {"ajk_engine",      0.0f, "", false},
+    };
+    return entries;
+}
+
 // ---------------------------------------------------------------------------
 // Constructor
 // ---------------------------------------------------------------------------
@@ -82,12 +93,29 @@ MAVLinkBridgeNode::MAVLinkBridgeNode()
         }
     }
 
+    // Optional parameter groups exposed to QGC
+    declare_parameter<bool>("enable_ajk_params", false);
+    enable_ajk_params_ = get_parameter("enable_ajk_params").as_bool();
+
+    params_ = paramEntries();
+    if (enable_ajk_params_) {
+        const auto& ajk = ajkParamEntries();
+        params_.insert(params_.end(), ajk.begin(), ajk.end());
+    }
+    RCLCPP_INFO(get_logger(), "QGC parameters: %zu (AJK parameters %s)",
+                 params_.size(), enable_ajk_params_ ? "enabled" : "disabled");
+
     // Load saved parameter values (if any)
     auto saved = loadParameters();
 
-    // Declare QGC-exposed parameters (use saved values as defaults when available)
-    for (const auto& entry : paramEntries()) {
+    // Declare QGC-exposed parameters (use saved values as defaults when available,
+    // except for non-persistent parameters, which always start at their default)
+    for (const auto& entry : params_) {
         double default_val = static_cast<double>(entry.default_value);
+        if (!entry.persistent) {
+            declare_parameter<double>(entry.rosName(), default_val);
+            continue;
+        }
         auto it = saved.find(entry.rosName());
         if (it == saved.end()) {
             it = saved.find(entry.name);
@@ -380,11 +408,11 @@ void MAVLinkBridgeNode::handleSetMode(const mavlink_message_t& msg)
 void MAVLinkBridgeNode::handleParamRequestList()
 {
     RCLCPP_INFO(get_logger(), "PARAM_REQUEST_LIST received — queueing %zu parameters",
-                 paramEntries().size());
+                 params_.size());
 
     // Build send queue (indices 0..N-1) and start paced sending
     param_send_queue_.clear();
-    const uint16_t count = static_cast<uint16_t>(paramEntries().size());
+    const uint16_t count = static_cast<uint16_t>(params_.size());
     for (uint16_t i = 0; i < count; ++i) {
         param_send_queue_.push_back(i);
     }
@@ -398,7 +426,7 @@ void MAVLinkBridgeNode::onParamSendTimer()
         return;
     }
 
-    const auto& entries = paramEntries();
+    const auto& entries = params_;
     const uint16_t count = static_cast<uint16_t>(entries.size());
     uint16_t idx = param_send_queue_.front();
     param_send_queue_.erase(param_send_queue_.begin());
@@ -650,7 +678,7 @@ void MAVLinkBridgeNode::sendParamValue(const std::string& param_id, float value,
 
 std::string MAVLinkBridgeNode::resolveParamName(const std::string& param_id) const
 {
-    for (const auto& entry : paramEntries()) {
+    for (const auto& entry : params_) {
         if (param_id == entry.name || param_id == entry.rosName()) {
             return entry.rosName();
         }
@@ -733,7 +761,10 @@ void MAVLinkBridgeNode::saveParameters()
         return;
     }
 
-    for (const auto& entry : paramEntries()) {
+    for (const auto& entry : params_) {
+        if (!entry.persistent) {
+            continue;
+        }
         double value = get_parameter(entry.rosName()).as_double();
         ofs << entry.rosName() << ": " << value << "\n";
     }

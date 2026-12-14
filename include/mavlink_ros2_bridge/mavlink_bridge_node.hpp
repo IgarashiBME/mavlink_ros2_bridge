@@ -32,6 +32,9 @@ private:
         std::string name;
         float default_value;
         std::string ros_name = "";
+        // false: never written to / read from the persistence file, so the
+        // value always starts at default_value (e.g. engine on/off).
+        bool persistent = true;
 
         const std::string& rosName() const
         {
@@ -39,6 +42,13 @@ private:
         }
     };
     static const std::vector<ParamEntry>& paramEntries();
+    // Parameters exposed only when the enable_ajk_params ROS parameter is true.
+    static const std::vector<ParamEntry>& ajkParamEntries();
+
+    // Parameters exposed to QGC: paramEntries() followed by the optional
+    // groups, so the indices of the common parameters never change.
+    std::vector<ParamEntry> params_;
+    bool enable_ajk_params_ = false;
 
     // --- UDP & MAVLink ---
     UDPSocket socket_;
